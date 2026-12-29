@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { BrandMark } from "@/components/BrandMark";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,21 @@ import { Label } from "@/components/ui/label";
 import { Loader2 } from "@/lib/icons";
 import { useAuth } from "@/lib/auth";
 import { signInUser } from "@/lib/local-backend";
+
+const QUICK_ACCOUNTS = [
+  {
+    name: "Maya Chen",
+    role: "Curator",
+    email: "maya.chen@acme.example",
+    password: "Welcome-2025",
+  },
+  {
+    name: "Jordan Lee",
+    role: "Member",
+    email: "jordan.lee@acme.example",
+    password: "Welcome-2025",
+  },
+];
 
 export default function SignIn() {
   const { user, setUser } = useAuth();
@@ -86,6 +102,33 @@ export default function SignIn() {
                 Sign in
               </Button>
             </form>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">Available accounts</CardTitle>
+            <CardDescription>Click an account to fill in the credentials.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {QUICK_ACCOUNTS.map((account) => (
+              <Button
+                key={account.email}
+                type="button"
+                variant="outline"
+                className="h-auto w-full justify-between px-3 py-2 text-left"
+                onClick={() => {
+                  setEmail(account.email);
+                  setPassword(account.password);
+                  setError(null);
+                }}
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{account.email}</p>
+                  <p className="text-xs text-muted-foreground">Password: {account.password}</p>
+                </div>
+                <Badge variant="secondary">{account.role}</Badge>
+              </Button>
+            ))}
           </CardContent>
         </Card>
       </div>
