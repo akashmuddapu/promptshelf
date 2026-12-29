@@ -1,61 +1,73 @@
 /**
- * Sign-in for an app that keeps its own users (Supabase and Neon have their
- * own). Signing in or out shows on every screen at once, and is kept between
- * visits.
+ * Sign-in state, kept on the server. The app asks the server who is signed in
+ * when it starts, and the sign-in and set-password pages report back here.
  *
- *   // src/App.tsx: the sign-in page is open to everyone, the rest needs a user
- *   <Routes>
- *     <Route path="/login" element={<Login />} />
- *     <Route path="/*" element={<RequireSignIn><AppShell ...>...</AppShell></RequireSignIn>} />
- *   </Routes>
- *
- *   // the sign-in button on the Login page: on to where they were going
- *   const navigate = useNavigate();
- *   const location = useLocation();
- *   signIn({ name: "Alex Morgan", email: "alex@example.com", role: "admin" });
- *   navigate(location.state?.from ?? "/");
+ *   // src/App.tsx: the whole app is wrapped once in AuthProvider
+ *   <AuthProvider><App /></AuthProvider>
  *
  *   // anywhere: who is signed in (null when nobody is), and signing out
- *   const user = useUser();
- *   <Button onClick={signOut}>Sign out</Button>
+ *   const { user, signOut } = useAuth();
  *
- * This decides what the screens show. It is not protection: anyone can change
- * what their own browser stores. When the app has a server, anything private
- * is checked there too.
+ *   // a page that needs a user: sends anyone else to /signin
+ *   <RequireSignIn><Library /></RequireSignIn>
+ *
+ * The server checks every request again. This only decides what the screens show.
  */
-import type { ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
-import { createStore } from "@/lib/store";
+import { LoadingState } from "@/components/states/LoadingState";
 
 export interface User {
+  id: number;
+  email: string;
   name: string;
-  email?: string;
-  /** What this person may do, when the app has kinds of user. */
-  role?: string;
+  role: "curator" | "member";
 }
 
-const session = createStore<User | null>("session", () => null);
-
-/** Who is signed in, or null. Redraws when that changes. */
-export function useUser(): User | null {
-  return session.use();
+interface AuthValue {
+  user: User | null;
+  loading: boolean;
+  setUser: (user: User | null) => void;
+  signOut: () => Promise<void>;
 }
 
-export function signIn(user: User): void {
-  session.set(user);
+const AuthContext = createContext<AuthValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? (res.json() as Promise<User>) : null))
+      .then((me) => setUser(me))
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await fetch("/api/auth/sign-out", { method: "POST" });
+    setUser(null);
+  }, []);
+
+  const value = useMemo(() => ({ user, loading, setUser, signOut }), [user, loading, signOut]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function signOut(): void {
-  session.set(null);
+export function useAuth(): AuthValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error("useAuth must be used inside AuthProvider");
+  return value;
 }
 
-/** Shows its content only to someone signed in; sends anyone else to /login. */
+/** Shows its content only to someone signed in; sends anyone else to /signin. */
 export function RequireSignIn({ children }: { children: ReactNode }) {
-  const user = useUser();
+  const { user, loading } = useAuth();
   const location = useLocation();
+  if (loading) return <LoadingState variant="cards" count={3} />;
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/signin" replace state={{ from: location.pathname }} />;
   }
   return <>{children}</>;
 }
