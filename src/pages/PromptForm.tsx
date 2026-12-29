@@ -14,20 +14,16 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import {
+  createPrompt,
+  getPromptById,
+  updatePrompt,
+  type PromptFieldErrors,
+} from "@/lib/local-backend";
 import { fillInFields } from "@/lib/template";
 
-type FieldName = "title" | "model" | "body";
-type FieldErrors = Partial<Record<FieldName, string>>;
+type FieldErrors = PromptFieldErrors;
 type LoadState = "ready" | "loading" | "missing" | "forbidden" | "failed";
-
-interface PromptResponse {
-  title: string;
-  model: string;
-  body: string;
-  tags: string[];
-  private: boolean;
-  canEdit: boolean;
-}
 
 export default function PromptForm() {
   const { id } = useParams();
@@ -47,37 +43,26 @@ export default function PromptForm() {
 
   useEffect(() => {
     if (!editing) return;
-    let active = true;
     setLoadState("loading");
-    fetch(`/api/prompts/${id}`)
-      .then(async (res) => {
-        if (res.status === 404) return "missing" as const;
-        if (!res.ok) return "failed" as const;
-        return (await res.json()) as PromptResponse;
-      })
-      .then((result) => {
-        if (!active) return;
-        if (typeof result === "string") {
-          setLoadState(result);
-          return;
-        }
-        if (!result.canEdit) {
-          setLoadState("forbidden");
-          return;
-        }
-        setTitle(result.title);
-        setModel(result.model);
-        setTags(result.tags.join(", "));
-        setBody(result.body);
-        setIsPrivate(result.private);
-        setLoadState("ready");
-      })
-      .catch(() => {
-        if (active) setLoadState("failed");
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      const result = getPromptById(Number(id));
+      if (!result) {
+        setLoadState("missing");
+        return;
+      }
+      if (!result.canEdit) {
+        setLoadState("forbidden");
+        return;
+      }
+      setTitle(result.title);
+      setModel(result.model);
+      setTags(result.tags.join(", "));
+      setBody(result.body);
+      setIsPrivate(result.private);
+      setLoadState("ready");
+    } catch {
+      setLoadState("failed");
+    }
   }, [editing, id, attempt]);
 
   const fields = useMemo(() => fillInFields(body), [body]);
@@ -98,26 +83,21 @@ export default function PromptForm() {
     if (Object.keys(found).length > 0) return;
 
     setSaving(true);
-    const res = await fetch(editing ? `/api/prompts/${id}` : "/api/prompts", {
-      method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        model,
-        body,
-        tags: tags.split(","),
-        private: isPrivate,
-      }),
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string; errors?: FieldErrors };
-      setErrors(data.errors ?? {});
-      setSubmitError(data.error ?? "The prompt could not be saved. Try again.");
+    const payload = {
+      title,
+      model,
+      body,
+      tags: tags.split(","),
+      private: isPrivate,
+    };
+    const result = editing ? updatePrompt(Number(id), payload) : createPrompt(payload);
+    if ("error" in result) {
+      setErrors(result.errors ?? {});
+      setSubmitError(result.error ?? "The prompt could not be saved. Try again.");
       setSaving(false);
       return;
     }
-    const saved = (await res.json()) as { id: number };
-    navigate(`/prompts/${saved.id}`);
+    navigate(`/prompts/${result.id}`);
   }
 
   const heading = editing ? "Edit prompt" : "New prompt";

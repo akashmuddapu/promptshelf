@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "@/lib/icons";
 import { useAuth } from "@/lib/auth";
+import { signInUser } from "@/lib/local-backend";
 
 export default function SignIn() {
   const { user, setUser } = useAuth();
@@ -25,20 +26,15 @@ export default function SignIn() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/auth/sign-in", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not sign in. Try again.");
+      const result = signInUser(email, password);
+      if ("error" in result) {
+        setError(result.error);
         return;
       }
-      setUser(data);
+      setUser(result.user);
       navigate((location.state as { from?: string } | null)?.from ?? "/library", { replace: true });
     } catch {
-      setError("Could not sign in. Check your connection and try again.");
+      setError("Could not sign in. Try again.");
     } finally {
       setSubmitting(false);
     }

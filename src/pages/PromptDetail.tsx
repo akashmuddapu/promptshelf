@@ -25,38 +25,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { VersionsList } from "@/components/VersionsList";
+import {
+  addComment,
+  deletePromptById,
+  getPromptById,
+  listComments,
+  ratePrompt,
+  setPromptRecommended,
+  type CommentData,
+  type PromptData,
+} from "@/lib/local-backend";
 import { fillInFields, fillText } from "@/lib/template";
-
-interface PromptData {
-  id: number;
-  title: string;
-  model: string;
-  body: string;
-  tags: string[];
-  author: string;
-  recommended: boolean;
-  private: boolean;
-  canEdit: boolean;
-  canRecommend: boolean;
-  averageRating: number | null;
-  ratingCount: number;
-  myRating: number | null;
-}
-
-interface CommentData {
-  id: number;
-  body: string;
-  authorName: string;
-  createdAt: string;
-}
 
 type LoadState = "loading" | "ready" | "missing" | "failed";
 
 const STARS = [1, 2, 3, 4, 5];
-
-async function readJson<T>(res: Response): Promise<T> {
-  return (await res.json()) as T;
-}
 
 export default function PromptDetail() {
   const { id = "" } = useParams();
@@ -74,48 +57,27 @@ export default function PromptDetail() {
   const [commentError, setCommentError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
     setState("loading");
-    fetch(`/api/prompts/${id}`)
-      .then(async (res) => {
-        if (res.status === 404) return "missing" as const;
-        if (!res.ok) return "failed" as const;
-        return (await readJson<PromptData>(res)) as PromptData;
-      })
-      .then((result) => {
-        if (!active) return;
-        if (typeof result === "string") {
-          setState(result === "missing" ? "missing" : "failed");
-          return;
-        }
-        setPrompt(result);
-        setState("ready");
-      })
-      .catch(() => {
-        if (active) setState("failed");
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      const found = getPromptById(Number(id));
+      if (!found) {
+        setState("missing");
+        return;
+      }
+      setPrompt(found);
+      setState("ready");
+    } catch {
+      setState("failed");
+    }
   }, [id, attempt]);
 
   useEffect(() => {
-    let active = true;
     setCommentsFailed(false);
-    fetch(`/api/prompts/${id}/comments`)
-      .then((res) => {
-        if (!res.ok) throw new Error("failed");
-        return readJson<CommentData[]>(res);
-      })
-      .then((list) => {
-        if (active) setComments(list);
-      })
-      .catch(() => {
-        if (active) setCommentsFailed(true);
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      setComments(listComments(Number(id)));
+    } catch {
+      setCommentsFailed(true);
+    }
   }, [id]);
 
   const fields = useMemo(() => (prompt ? fillInFields(prompt.body) : []), [prompt]);
@@ -130,38 +92,29 @@ export default function PromptDetail() {
 
   async function rate(stars: number) {
     setActionError(null);
-    const res = await fetch(`/api/prompts/${id}/rating`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ stars }),
-    });
-    if (!res.ok) {
+    const result = ratePrompt(Number(id), stars);
+    if (!result.ok) {
       setActionError("Your rating could not be saved. Try again.");
       return;
     }
-    const summary = await readJson<Pick<PromptData, "averageRating" | "ratingCount" | "myRating">>(res);
-    setPrompt((current) => (current ? { ...current, ...summary } : current));
+    setPrompt((current) => (current ? { ...current, ...result.summary } : current));
   }
 
   async function toggleRecommended() {
     if (!prompt) return;
     setActionError(null);
-    const res = await fetch(`/api/prompts/${id}/recommended`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recommended: !prompt.recommended }),
-    });
-    if (!res.ok) {
+    const result = setPromptRecommended(Number(id), !prompt.recommended);
+    if (!result.ok) {
       setActionError("The recommendation could not be changed. Try again.");
       return;
     }
-    setPrompt((current) => (current ? { ...current, recommended: !current.recommended } : current));
+    setPrompt((current) => (current ? { ...current, recommended: result.recommended } : current));
   }
 
   async function deletePrompt() {
     setActionError(null);
-    const res = await fetch(`/api/prompts/${id}`, { method: "DELETE" });
-    if (!res.ok) {
+    const result = deletePromptById(Number(id));
+    if (!result.ok) {
       setActionError("The prompt could not be deleted. Try again.");
       return;
     }
@@ -176,18 +129,12 @@ export default function PromptDetail() {
       return;
     }
     setCommentError(null);
-    const res = await fetch(`/api/prompts/${id}/comments`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ body: text }),
-    });
-    if (!res.ok) {
-      const data = await readJson<{ error?: string }>(res).catch(() => ({ error: undefined }));
-      setCommentError(data.error ?? "The comment could not be posted. Try again.");
+    const result = addComment(Number(id), text);
+    if ("error" in result) {
+      setCommentError(result.error ?? "The comment could not be posted. Try again.");
       return;
     }
-    const created = await readJson<CommentData>(res);
-    setComments((current) => [created, ...(current ?? [])]);
+    setComments((current) => [result.comment, ...(current ?? [])]);
     setDraft("");
   }
 

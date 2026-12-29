@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "@/lib/icons";
 import { useAuth } from "@/lib/auth";
+import { getInviteByToken, setInvitedPassword } from "@/lib/local-backend";
 
 interface Invite {
   email: string;
@@ -28,23 +29,13 @@ export default function SetPassword() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    fetch(`/api/auth/invite/${encodeURIComponent(token)}`)
-      .then((res) => {
-        if (!res.ok) throw new Error("invalid");
-        return res.json() as Promise<Invite>;
-      })
-      .then((data) => {
-        if (!active) return;
-        setInvite(data);
-        setLoadState("ready");
-      })
-      .catch(() => {
-        if (active) setLoadState("invalid");
-      });
-    return () => {
-      active = false;
-    };
+    const found = getInviteByToken(token);
+    if (!found) {
+      setLoadState("invalid");
+      return;
+    }
+    setInvite(found);
+    setLoadState("ready");
   }, [token]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -60,20 +51,15 @@ export default function SetPassword() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/auth/set-password/${encodeURIComponent(token)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not set the password. Try again.");
+      const result = setInvitedPassword(token, password);
+      if ("error" in result) {
+        setError(result.error);
         return;
       }
-      setUser(data);
+      setUser(result.user);
       navigate("/library", { replace: true });
     } catch {
-      setError("Could not set the password. Check your connection and try again.");
+      setError("Could not set the password. Try again.");
     } finally {
       setSubmitting(false);
     }

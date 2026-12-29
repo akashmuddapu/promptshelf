@@ -6,16 +6,9 @@ import { LoadingState } from "@/components/states/LoadingState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { listVersions, type VersionData } from "@/lib/local-backend";
 
-interface VersionItem {
-  id: number;
-  title: string;
-  model: string;
-  body: string;
-  tags: string;
-  editorName: string;
-  createdAt: string;
-}
+type VersionItem = VersionData;
 
 export function VersionsList({ promptId }: { promptId: string }) {
   const [open, setOpen] = useState(false);
@@ -26,22 +19,12 @@ export function VersionsList({ promptId }: { promptId: string }) {
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
     setFailed(false);
-    fetch(`/api/prompts/${promptId}/versions`)
-      .then((res) => {
-        if (!res.ok) throw new Error("failed");
-        return res.json() as Promise<VersionItem[]>;
-      })
-      .then((list) => {
-        if (active) setVersions(list);
-      })
-      .catch(() => {
-        if (active) setFailed(true);
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      setVersions(listVersions(Number(promptId)));
+    } catch {
+      setFailed(true);
+    }
   }, [open, promptId, attempt]);
 
   const selected = versions?.find((version) => version.id === selectedId) ?? null;

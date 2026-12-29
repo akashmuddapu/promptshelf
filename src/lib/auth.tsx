@@ -17,13 +17,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Navigate, useLocation } from "react-router-dom";
 
 import { LoadingState } from "@/components/states/LoadingState";
+import { getCurrentUser, signOutUser, type User } from "@/lib/local-backend";
 
-export interface User {
-  id: number;
-  email: string;
-  name: string;
-  role: "curator" | "member";
-}
+export type { User };
 
 interface AuthValue {
   user: User | null;
@@ -39,15 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => (res.ok ? (res.json() as Promise<User>) : null))
-      .then((me) => setUser(me))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
+    setUser(getCurrentUser());
+    setLoading(false);
   }, []);
 
   const signOut = useCallback(async () => {
-    await fetch("/api/auth/sign-out", { method: "POST" });
+    signOutUser();
     setUser(null);
   }, []);
 

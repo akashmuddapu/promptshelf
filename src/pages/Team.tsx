@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Check, Copy, Loader2, Lock, UserPlus } from "@/lib/icons";
 import { useAuth } from "@/lib/auth";
+import { createInvite } from "@/lib/local-backend";
 
 interface Invitation {
   email: string;
@@ -41,21 +42,16 @@ export default function Team() {
     setError(null);
     setCopied(false);
     try {
-      const res = await fetch("/api/auth/invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not create the account. Try again.");
+      const result = createInvite(name, email);
+      if ("error" in result) {
+        setError(result.error);
         return;
       }
-      setInvitation(data);
+      setInvitation(result.invitation);
       setName("");
       setEmail("");
     } catch {
-      setError("Could not create the account. Check your connection and try again.");
+      setError("Could not create the account. Try again.");
     } finally {
       setSubmitting(false);
     }

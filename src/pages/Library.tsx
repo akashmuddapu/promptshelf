@@ -12,18 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileText, Lock, Plus, Search, Star } from "@/lib/icons";
-
-interface PromptSummary {
-  id: number;
-  title: string;
-  model: string;
-  author: string;
-  tags: string[];
-  averageRating: number | null;
-  ratingCount: number;
-  recommended: boolean;
-  private: boolean;
-}
+import { listPrompts, type PromptSummary } from "@/lib/local-backend";
 
 const ALL_TAGS = "all";
 
@@ -35,22 +24,12 @@ export default function Library() {
   const [tag, setTag] = useState(ALL_TAGS);
 
   useEffect(() => {
-    let active = true;
     setFailed(false);
-    fetch("/api/prompts")
-      .then((res) => {
-        if (!res.ok) throw new Error("failed");
-        return res.json() as Promise<PromptSummary[]>;
-      })
-      .then((data) => {
-        if (active) setPrompts(data);
-      })
-      .catch(() => {
-        if (active) setFailed(true);
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      setPrompts(listPrompts());
+    } catch {
+      setFailed(true);
+    }
   }, [attempt]);
 
   const allTags = useMemo(
